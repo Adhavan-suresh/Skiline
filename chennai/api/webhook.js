@@ -22,6 +22,7 @@ const QUALIFIER_COL = 'O'; // answer to the lead form's qualifying question, whe
 const GENDER_COL    = 'P'; // Founders Office form only
 const DOB_COL       = 'Q'; // Founders Office form only
 const OCCUPATION_COL = 'R'; // Leaders forms only — the occupation answer on its own, so it can be filtered
+const PINCODE_COL = 'S';    // Meta's standard ZIP field (zip_code), on every form from 2026-12-09
 
 // ── Google Sheets client (service account from env var — Vercel has no files) ──
 const sa = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
@@ -34,6 +35,7 @@ const sheets = google.sheets({ version: 'v4', auth });
 function routeToSheet(formName) {
   const n = (formName || '').toLowerCase();
   if (n.includes('life advisory office') || /\blao\b/.test(n)) return 'LAO';
+  if (n.includes('ashok nagar leads'))                       return 'Ashok Nagar'; // must precede the generic 'leader' check
   if (n.includes('founders office') || n.includes("founder's office")) return 'Founders Office';
   if (n.includes('thoraipakkam'))                            return 'Thoraipakkam';
   if (n.includes('hyderabad'))                               return 'Hyderabad';
@@ -100,11 +102,15 @@ async function processLead(leadgenId, formId) {
   // Any non-standard, non-demographic field is a custom qualifying question's
   // answer. Matching by exclusion rather than by key means a future form can
   // change its question without this needing an edit.
-  const STANDARD = new Set(['full_name', 'name', 'phone_number', 'phone', 'email', 'gender', 'date_of_birth']);
+  const STANDARD = new Set(['full_name', 'name', 'phone_number', 'phone', 'email', 'gender', 'date_of_birth', 'zip_code', 'post_code']);
   const qualifier = lead.field_data
     .filter(fd => !STANDARD.has(fd.name))
     .map(fd => fd.values[0])
     .join(' | ');
+
+  // Indian pincode = 6 digits; keep whatever Meta sent if it is not that shape, so nothing is silently lost.
+  const rawPin = String(f.zip_code || f.post_code || '').trim();
+  const pincode = (rawPin.replace(/\D/g, '').match(/\d{6}/) || [rawPin])[0];
 
   // Founders Office only: the operational tracking sheet for this specific role
   // is scoped to the stated hiring criterion (female candidates) — a lead whose
@@ -151,9 +157,9 @@ async function processLead(leadgenId, formId) {
   // stamp source ad + leadgen_id + qualifier + gender + DOB on that same explicit row.
   await sheets.spreadsheets.values.update({
     spreadsheetId: SHEET_ID,
-    range: `${sheetName}!${SOURCE_COL}${targetRow}:${OCCUPATION_COL}${targetRow}`,
+    range: `${sheetName}!${SOURCE_COL}${targetRow}:${PINCODE_COL}${targetRow}`,
     valueInputOption: 'RAW',
-    resource: { values: [[lead.ad_name || '', String(leadgenId), qualifier, f.gender || '', f.date_of_birth || '', f.occupation || '']] },
+    resource: { values: [[lead.ad_name || '', String(leadgenId), qualifier, f.gender || '', f.date_of_birth || '', f.occupation || '', pincode]] },
   }).catch(e => console.error('source-ad/leadid/qualifier/gender/dob/occupation stamp failed:', e.message));
   console.log(`[${new Date().toISOString()}] ${sheetName} +1 | ${f.full_name || 'N/A'} | ${phone} | ad: ${lead.ad_name || '?'}`);
 }
