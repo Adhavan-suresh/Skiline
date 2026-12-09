@@ -34,6 +34,8 @@ const sheets = google.sheets({ version: 'v4', auth });
 // Thoraipakkam and Hyderabad leads into the Surat tab.
 function routeToSheet(formName) {
   const n = (formName || '').toLowerCase();
+  // LAO form v3 (and its "+ Pincode" clone) is used only by the Vellore ad set, so it gets its own tab.
+  if ((n.includes('life advisory office') || /\blao\b/.test(n)) && /\bv3\b/.test(n)) return 'Vellore';
   if (n.includes('life advisory office') || /\blao\b/.test(n)) return 'LAO';
   if (n.includes('ashok nagar leads'))                       return 'Ashok Nagar'; // must precede the generic 'leader' check
   if (n.includes('founders office') || n.includes("founder's office")) return 'Founders Office';
