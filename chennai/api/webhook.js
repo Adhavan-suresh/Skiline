@@ -38,6 +38,7 @@ function routeToSheet(formName) {
   if ((n.includes('life advisory office') || /\blao\b/.test(n)) && /\bv3\b/.test(n)) return 'Vellore';
   if (n.includes('life advisory office') || /\blao\b/.test(n)) return 'LAO';
   if (n.includes('ashok nagar leads'))                       return 'Ashok Nagar'; // must precede the generic 'leader' check
+  if (n.includes('telecaller'))                              return 'Telecaller'; // before founders office: its own tab, all genders kept
   if (n.includes('founders office') || n.includes("founder's office")) return 'Founders Office';
   if (n.includes('thoraipakkam'))                            return 'Thoraipakkam';
   if (n.includes('hyderabad'))                               return 'Hyderabad';
