@@ -24,6 +24,14 @@ const DOB_COL       = 'Q'; // Founders Office form only
 const OCCUPATION_COL = 'R'; // Leaders forms only — the occupation answer on its own, so it can be filtered
 const PINCODE_COL = 'S';    // Meta's standard ZIP field (zip_code), on every form from 2026-12-09
 
+// Column layout per tab. Default is the layout above (M:R + S). The calling team deleted three
+// columns on the LAO tab (2026-12), so its stamped fields now sit in J:O; pincode stays in S.
+const DEFAULT_COLS = { first: SOURCE_COL, leadId: LEADID_COL, last: OCCUPATION_COL, pincode: PINCODE_COL };
+const TAB_COLS = {
+  LAO: { first: 'J', leadId: 'K', last: 'O', pincode: 'S' }, // J source ad, K lead id, L qualifier, M gender, N DOB, O occupation
+};
+const colsFor = sheetName => TAB_COLS[sheetName] || DEFAULT_COLS;
+
 // ── Google Sheets client (service account from env var — Vercel has no files) ──
 const sa = JSON.parse(process.env.GOOGLE_SERVICE_ACCOUNT_JSON);
 const auth = new google.auth.GoogleAuth({ credentials: sa, scopes: ['https://www.googleapis.com/auth/spreadsheets'] });
@@ -128,7 +136,7 @@ async function processLead(leadgenId, formId) {
   const [existing, countRes, leadIdRes] = await Promise.all([
     sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: `${sheetName}!D:D` }),
     sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: `${sheetName}!A:A` }),
-    sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: `${sheetName}!${LEADID_COL}:${LEADID_COL}` }),
+    sheets.spreadsheets.values.get({ spreadsheetId: SHEET_ID, range: `${sheetName}!${colsFor(sheetName).leadId}:${colsFor(sheetName).leadId}` }),
   ]);
   // Meta guarantees at-least-once delivery — the same leadgen_id can arrive twice (retries).
   // Check that first: it's an exact-event match, unlike phone (which two different people could share).
@@ -158,12 +166,32 @@ async function processLead(leadgenId, formId) {
   });
 
   // stamp source ad + leadgen_id + qualifier + gender + DOB on that same explicit row.
-  await sheets.spreadsheets.values.update({
-    spreadsheetId: SHEET_ID,
-    range: `${sheetName}!${SOURCE_COL}${targetRow}:${PINCODE_COL}${targetRow}`,
-    valueInputOption: 'RAW',
-    resource: { values: [[lead.ad_name || '', String(leadgenId), qualifier, f.gender || '', f.date_of_birth || '', f.occupation || '', pincode]] },
-  }).catch(e => console.error('source-ad/leadid/qualifier/gender/dob/occupation stamp failed:', e.message));
+  const cols = colsFor(sheetName);
+  const stamp = [lead.ad_name || '', String(leadgenId), qualifier, f.gender || '', f.date_of_birth || '', f.occupation || ''];
+  if (cols.last === OCCUPATION_COL) {
+    // Default layout: M:S is one contiguous block, pincode right after occupation.
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID,
+      range: `${sheetName}!${cols.first}${targetRow}:${cols.pincode}${targetRow}`,
+      valueInputOption: 'RAW',
+      resource: { values: [[...stamp, pincode]] },
+    }).catch(e => console.error('source-ad/leadid/qualifier/gender/dob/occupation stamp failed:', e.message));
+  } else {
+    // Shifted layout (LAO): fields in first:last, pincode written separately so the
+    // blank columns between them (team-owned) are never touched.
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID,
+      range: `${sheetName}!${cols.first}${targetRow}:${cols.last}${targetRow}`,
+      valueInputOption: 'RAW',
+      resource: { values: [stamp] },
+    }).catch(e => console.error('source-ad/leadid/qualifier/gender/dob/occupation stamp failed:', e.message));
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: SHEET_ID,
+      range: `${sheetName}!${cols.pincode}${targetRow}`,
+      valueInputOption: 'RAW',
+      resource: { values: [[pincode]] },
+    }).catch(e => console.error('pincode stamp failed:', e.message));
+  }
   console.log(`[${new Date().toISOString()}] ${sheetName} +1 | ${f.full_name || 'N/A'} | ${phone} | ad: ${lead.ad_name || '?'}`);
 }
 
