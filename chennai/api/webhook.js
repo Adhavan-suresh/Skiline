@@ -28,7 +28,7 @@ const PINCODE_COL = 'S';    // Meta's standard ZIP field (zip_code), on every fo
 // columns on the LAO tab (2026-12), so its stamped fields now sit in J:O; pincode stays in S.
 const DEFAULT_COLS = { first: SOURCE_COL, leadId: LEADID_COL, last: OCCUPATION_COL, pincode: PINCODE_COL };
 const TAB_COLS = {
-  LAO: { first: 'J', leadId: 'K', last: 'O', pincode: 'S' }, // J source ad, K lead id, L qualifier, M gender, N DOB, O occupation
+  LAO: { first: 'J', leadId: 'K', last: 'Q', pincode: 'S' }, // J source ad, K lead id, L qualifier, M gender, N DOB, O occupation, P state, Q city
 };
 const colsFor = sheetName => TAB_COLS[sheetName] || DEFAULT_COLS;
 
@@ -113,7 +113,8 @@ async function processLead(leadgenId, formId) {
   // Any non-standard, non-demographic field is a custom qualifying question's
   // answer. Matching by exclusion rather than by key means a future form can
   // change its question without this needing an edit.
-  const STANDARD = new Set(['full_name', 'name', 'phone_number', 'phone', 'email', 'gender', 'date_of_birth', 'zip_code', 'post_code']);
+  const STANDARD = new Set(['full_name', 'name', 'phone_number', 'phone', 'email', 'gender', 'date_of_birth', 'zip_code', 'post_code', 'state']);
+  if (sheetName === 'LAO') STANDARD.add('city'); // LAO tab has its own City column (P state, Q city)
   const qualifier = lead.field_data
     .filter(fd => !STANDARD.has(fd.name))
     .map(fd => fd.values[0])
@@ -168,6 +169,7 @@ async function processLead(leadgenId, formId) {
   // stamp source ad + leadgen_id + qualifier + gender + DOB on that same explicit row.
   const cols = colsFor(sheetName);
   const stamp = [lead.ad_name || '', String(leadgenId), qualifier, f.gender || '', f.date_of_birth || '', f.occupation || ''];
+  if (sheetName === 'LAO') stamp.push(f.state || '', f.city || '');
   if (cols.last === OCCUPATION_COL) {
     // Default layout: M:S is one contiguous block, pincode right after occupation.
     await sheets.spreadsheets.values.update({
