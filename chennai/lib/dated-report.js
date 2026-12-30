@@ -1,7 +1,7 @@
-// Daily report: builds a NEW dated tab ("Report DD-MM-YYYY") in the leads spreadsheet.
+// Daily report: rewrites ONE fixed tab ("Daily Report") in the leads spreadsheet every day (no new tab per day).
 //   Block 1: Housewives + Retirees, one row per month (the team's table layout).
 //   Block 2: common report for every other audience, one row per audience per month.
-// Read-only on the lead tabs. Only ever writes to its own "Report ..." tab (created, or rewritten if it already exists today).
+// Read-only on the lead tabs. Only ever writes to its own "Daily Report" tab (created on first run, then cleared and rewritten in place; the "Updated on" line shows the last run).
 import { canonical } from './status-map.js';
 
 export const SHEET_ID = '1jyNnRjklz6wqz-QLqhpWMmy-bGG7_yddyUmm6vrTr6Y';
@@ -62,7 +62,7 @@ function istParts(now) {
 export async function computeReport(sheets, now = new Date()) {
   const ist = istParts(now);
   const nowKey = `${ist.y}-${String(ist.m).padStart(2, '0')}`;
-  const tabName = `Report ${ist.d}-${String(ist.m).padStart(2, '0')}-${ist.y}`;
+  const tabName = 'Daily Report';
   const stamp = `Updated on ${ist.d}-${String(ist.m).padStart(2, '0')}-${ist.y} at ${ist.hh}:${ist.mm} IST`;
   const notes = [];
 
@@ -133,7 +133,7 @@ export async function computeReport(sheets, now = new Date()) {
 
 export async function writeReport(sheets, report) {
   const { tabName, values, layout } = report;
-  const meta = await sheets.spreadsheets.get({ spreadsheetId: SHEET_ID, fields: 'sheets.properties(sheetId,title)' });
+  const meta = await sheets.spreadsheets.get({ spreadsheetId: SHEET_ID, fields: 'sheets.properties(sheetId,title,gridProperties)' });
   let sheet = meta.data.sheets.find(s => s.properties.title === tabName)?.properties;
   const rowCount = values.length + 10, colCount = Math.max(layout.cols, 20);
   if (!sheet) {
@@ -141,6 +141,11 @@ export async function writeReport(sheets, report) {
     sheet = r.data.replies[0].addSheet.properties;
   } else {
     await sheets.spreadsheets.values.clear({ spreadsheetId: SHEET_ID, range: `'${tabName}'` }); // only ever our own report tab
+    // Row positions shift day to day, so also wipe old formatting and make sure the grid is big enough.
+    await sheets.spreadsheets.batchUpdate({ spreadsheetId: SHEET_ID, resource: { requests: [
+      { repeatCell: { range: { sheetId: sheet.sheetId }, cell: {}, fields: 'userEnteredFormat' } },
+      { updateSheetProperties: { properties: { sheetId: sheet.sheetId, gridProperties: { rowCount: Math.max(rowCount, sheet.gridProperties?.rowCount || 0), columnCount: Math.max(colCount, sheet.gridProperties?.columnCount || 0) } }, fields: 'gridProperties(rowCount,columnCount)' } },
+    ] } });
   }
   await sheets.spreadsheets.values.update({ spreadsheetId: SHEET_ID, range: `'${tabName}'!A1`, valueInputOption: 'RAW', resource: { values: values.map(r => r.map(v => (v === undefined ? '' : v))) } });
   const sid = sheet.sheetId; const fmt = (r0, r1, c1, cell, fields) => ({ repeatCell: { range: { sheetId: sid, startRowIndex: r0, endRowIndex: r1, startColumnIndex: 0, endColumnIndex: c1 }, cell: { userEnteredFormat: cell }, fields } });

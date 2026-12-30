@@ -1,4 +1,4 @@
-// Vercel cron endpoint: builds today's dated report tab ("Report DD-MM-YYYY") in the leads spreadsheet.
+// Vercel cron endpoint: refreshes the single "Daily Report" tab in the leads spreadsheet (same tab every day).
 // Schedule is in vercel.json (01:30 UTC = 07:00 IST). Vercel's cron calls this with
 // "Authorization: Bearer <CRON_SECRET>"; anything else is refused.
 //
